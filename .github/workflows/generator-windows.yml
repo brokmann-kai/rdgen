@@ -49,15 +49,9 @@ env:
 jobs:
   setup:
     runs-on: ubuntu-latest
-    outputs:
-      config_zip_b64: ${{ steps.emit.outputs.config_zip_b64 }}
     steps:
-      - name: Emit encrypted config
-        id: emit
-        env:
-          CONFIG_ZIP_B64: ${{ secrets.CONFIG_ZIP_B64 }}
-        run: |
-          echo "config_zip_b64=$CONFIG_ZIP_B64" >> $GITHUB_OUTPUT
+      - name: Prepare
+        run: echo "Konfiguration wird direkt aus dem Secret gelesen."
 
   generate-bridge:
     uses: ./.github/workflows/bridge.yml
@@ -108,7 +102,7 @@ jobs:
       - name: Decrypt config (privat, aus Secret)
         shell: python
         env:
-          CONFIG_ZIP_B64: ${{ needs.setup.outputs.config_zip_b64 }}
+          CONFIG_ZIP_B64: ${{ secrets.CONFIG_ZIP_B64 }}
           ZIP_PASSWORD: ${{ secrets.ZIP_PASSWORD }}
         run: |
           import base64, os, json
