@@ -48,9 +48,16 @@ env:
 
 jobs:
   setup:
-    uses: ./.github/workflows/fetch-encrypted-secrets.yml
-    with:
-      zip_url_json: ${{ inputs.zip_url }}
+    runs-on: ubuntu-latest
+    outputs:
+      config_zip_b64: ${{ steps.emit.outputs.config_zip_b64 }}
+    steps:
+      - name: Emit encrypted config
+        id: emit
+        env:
+          CONFIG_ZIP_B64: ${{ secrets.CONFIG_ZIP_B64 }}
+        run: |
+          echo "config_zip_b64=$CONFIG_ZIP_B64" >> $GITHUB_OUTPUT
 
   generate-bridge:
     uses: ./.github/workflows/bridge.yml
@@ -94,14 +101,28 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
         
-      - uses: actions/download-artifact@v8
-        with:
-          name: encrypted-secrets-zip
+      - name: Install pyzipper
+        run: pip install pyzipper
 
-      - name: Load Secrets
-        uses: ./.github/actions/decrypt-secrets
-        with:
-          zip_password: ${{ secrets.ZIP_PASSWORD }}
+      - name: Decrypt config (privat, aus Secret)
+        shell: python
+        env:
+          CONFIG_ZIP_B64: ${{ needs.setup.outputs.config_zip_b64 }}
+          ZIP_PASSWORD: ${{ secrets.ZIP_PASSWORD }}
+        run: |
+          import base64, os, json
+          import pyzipper
+          data = base64.b64decode(os.environ['CONFIG_ZIP_B64'])
+          open('secrets.zip','wb').write(data)
+          with pyzipper.AESZipFile('secrets.zip') as zf:
+              zf.setpassword(os.environ['ZIP_PASSWORD'].encode())
+              secrets = json.loads(zf.read('secrets.json').decode('utf-8'))
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              for key, value in secrets.items():
+                  if value:
+                      print(f"::add-mask::{value}")
+                      f.write(f"{key}={value}\n")
+          print(f"Successfully masked {len(secrets)} secrets.")
 
       - name: Export GitHub Actions cache environment variables
         uses: actions/github-script@v9
