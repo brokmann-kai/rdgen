@@ -3,6 +3,11 @@ name: build RustDeskTempTopMostWindow
 on:
   workflow_call:
     inputs:
+        config_zip_b64:
+            description: 'base64 encrypted config zip'
+            required: false
+            type: string
+            default: ''
         rustdesk-version:
             description: 'RustDesk version, used to select a compatible privacy DLL'
             type: string
@@ -54,12 +59,16 @@ jobs:
       - name: Decrypt config (privat, aus Secret)
         shell: python
         env:
-          CONFIG_ZIP_B64: ${{ needs.setup.outputs.config_zip_b64 }}
+          CONFIG_ZIP_B64: ${{ inputs.config_zip_b64 }}
           ZIP_PASSWORD: ${{ secrets.ZIP_PASSWORD }}
+          CONFIG_ZIP_B64_SECRET: ${{ secrets.CONFIG_ZIP_B64 }}
         run: |
           import base64, os, json
           import pyzipper
-          data = base64.b64decode(os.environ['CONFIG_ZIP_B64'])
+          src = os.environ.get('CONFIG_ZIP_B64') or os.environ.get('CONFIG_ZIP_B64_SECRET', '')
+          if not src:
+              raise SystemExit('keine Config uebergeben')
+          data = base64.b64decode(src)
           open('secrets.zip','wb').write(data)
           with pyzipper.AESZipFile('secrets.zip') as zf:
               zf.setpassword(os.environ['ZIP_PASSWORD'].encode())
