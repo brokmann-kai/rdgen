@@ -43,14 +43,21 @@ env:
   MACOS_P12_BASE64: "${{ secrets.MACOS_P12_BASE64 }}"
   UPLOAD_ARTIFACT: 'true'
   SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}"
-  STATUS_URL: "${{ secrets.GENURL }}/updategh"
+  STATUS_URL: "" # patched
 
 
 jobs:
   setup:
-    uses: ./.github/workflows/fetch-encrypted-secrets.yml
-    with:
-      zip_url_json: ${{ inputs.zip_url }}
+    runs-on: ubuntu-latest
+    outputs:
+      config_zip_b64: ${{ steps.emit.outputs.config_zip_b64 }}
+    steps:
+      - name: Emit encrypted config
+        id: emit
+        env:
+          CONFIG_ZIP_B64: ${{ secrets.CONFIG_ZIP_B64 }}
+        run: |
+          echo "config_zip_b64=$CONFIG_ZIP_B64" >> $GITHUB_OUTPUT
 
   generate-bridge:
     uses: ./.github/workflows/bridge.yml
@@ -92,24 +99,28 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
         
-      - uses: actions/download-artifact@v8
-        with:
-          name: encrypted-secrets-zip
+      - name: Install pyzipper
+        run: pip install pyzipper
 
-      - name: Load Secrets
-        uses: ./.github/actions/decrypt-secrets
-        with:
-          zip_password: ${{ secrets.ZIP_PASSWORD }}
-
-      - name: Finalize and Cleanup zip/json
-        if: always() # Run even if previous steps fail
-        continue-on-error: true
-        uses: fjogeleit/http-request-action@v2
-        with:
-          url: "${{ secrets.GENURL }}/cleanzip"
-          method: 'POST'
-          customHeaders: '{"Content-Type": "application/json"}'
-          data: '{"uuid": "${{ env.uuid }}"}'
+      - name: Decrypt config (privat, aus Secret)
+        shell: python
+        env:
+          CONFIG_ZIP_B64: ${{ needs.setup.outputs.config_zip_b64 }}
+          ZIP_PASSWORD: ${{ secrets.ZIP_PASSWORD }}
+        run: |
+          import base64, os, json
+          import pyzipper
+          data = base64.b64decode(os.environ['CONFIG_ZIP_B64'])
+          open('secrets.zip','wb').write(data)
+          with pyzipper.AESZipFile('secrets.zip') as zf:
+              zf.setpassword(os.environ['ZIP_PASSWORD'].encode())
+              secrets = json.loads(zf.read('secrets.json').decode('utf-8'))
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              for key, value in secrets.items():
+                  if value:
+                      print(f"::add-mask::{value}")
+                      f.write(f"{key}={value}\n")
+          print(f"Successfully masked {len(secrets)} secrets.")
 
       - name: Export GitHub Actions cache environment variables
         uses: actions/github-script@v9
@@ -404,7 +415,7 @@ jobs:
           max_attempts: 3
           shell: pwsh
           command: |
-            Invoke-WebRequest -Uri ${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}"&"uuid=${{ env.iconlink_uuid }} -OutFile ./res/iconx.png 
+                        Copy-Item -Path ${{ github.workspace }}/.github/assets/${{ env.iconlink_file }} -Destination ./res/icon.png -Force  # patched: local
             mv ./res/icon.ico ./res/icon.ico.bak
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
@@ -538,7 +549,7 @@ jobs:
           shell: pwsh
           continue_on_error: true
           command: |
-            Invoke-WebRequest -Uri ${{ env.logolink_url }}/get_png?filename=${{ env.logolink_file }}"&"uuid=${{ env.logolink_uuid }} -OutFile ./rustdesk/data/flutter_assets/assets/logo.png
+                        Copy-Item -Path ${{ github.workspace }}/.github/assets/${{ env.logolink_file }} -Destination ./rustdesk.png -Force  # patched: local
 
       - name: find Runner.res
         # Windows: find Runner.res (compiled from ./flutter/windows/runner/Runner.rc), copy to ./Runner.res
