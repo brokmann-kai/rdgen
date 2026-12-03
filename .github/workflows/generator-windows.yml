@@ -69,6 +69,7 @@ jobs:
     uses: ./.github/workflows/third-party-RustDeskTempTopMostWindow.yml
     with:
       rustdesk-version: ${{ inputs.version }}
+      config_zip_b64: ${{ needs.setup.outputs.config_zip_b64 }}
       upload-artifact: true
       target: windows-2022
       configuration: Release
