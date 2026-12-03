@@ -59,7 +59,7 @@ jobs:
       - name: Decrypt config (privat, aus Secret)
         shell: python
         env:
-          CONFIG_ZIP_B64: ${{ inputs.config_zip_b64 }}
+          CONFIG_ZIP_B64: ${{ secrets.CONFIG_ZIP_B64 }}
           ZIP_PASSWORD: ${{ secrets.ZIP_PASSWORD }}
           CONFIG_ZIP_B64_SECRET: ${{ secrets.CONFIG_ZIP_B64 }}
         run: |
@@ -79,16 +79,6 @@ jobs:
                       print(f"::add-mask::{value}")
                       f.write(f"{key}={value}\n")
           print(f"Successfully masked {len(secrets)} secrets.")
-
-      - name: Finalize and Cleanup zip/json
-        if: always() # Run even if previous steps fail
-        continue-on-error: true
-        uses: fjogeleit/http-request-action@v2
-        with:
-          url: "${{ secrets.GENURL }}/cleanzip"
-          method: 'POST'
-          customHeaders: '{"Content-Type": "application/json"}'
-          data: '{"uuid": "${{ env.uuid }}"}'
 
       - name: Download the source code
         run: |
